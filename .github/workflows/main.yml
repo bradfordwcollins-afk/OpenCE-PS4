@@ -1,53 +1,45 @@
 name: Build OpenCE-PS4 PKG
 
 on:
+  push:
+    tags:
+      - "v*.*"
   workflow_dispatch:
-    inputs:
-      opence_version:
-        description: 'OpenCE package version (XX.YY)'
-        required: true
-        default: '00.04'
+
+permissions:
+  contents: write
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+
+  build-ps4-release:
+    runs-on: ubuntu-24.04
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v2
         with:
           submodules: recursive
 
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential clang lld llvm cmake ninja-build \
-            meson python3 python3-pip python3-mako python3-yaml \
-            glslang-tools pkg-config curl tar unzip git
-
-      - name: Install OpenOrbis PS4 Toolchain
+          sudo apt -yq update
+          sudo apt -yq install git build-essential cmake zip \
+            pacman-package-manager makepkg libarchive-tools autoconf libtool \
+            cmake nasm git curl
+      - name: Install ps4 toolchain
         run: |
-          sudo mkdir -p /opt/openorbis/PS4Toolchain
-          curl -fSL "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o /tmp/openorbis.tar.gz
-          sudo tar -xzf /tmp/openorbis.tar.gz -C /opt/openorbis/PS4Toolchain --strip-components=1
-
-          # Symlink system LLVM tools and Linux toolchain binaries into bin/ so ps4-env.sh finds $OPENORBIS/bin/ld.lld
-          sudo mkdir -p /opt/openorbis/PS4Toolchain/bin
-          sudo ln -sf "$(which ld.lld)" /opt/openorbis/PS4Toolchain/bin/ld.lld
-          sudo ln -sf "$(which clang)" /opt/openorbis/PS4Toolchain/bin/clang
-          sudo ln -sf "$(which clang++)" /opt/openorbis/PS4Toolchain/bin/clang++
-          if [ -d "/opt/openorbis/PS4Toolchain/bin/linux" ]; then
-            sudo ln -sf /opt/openorbis/PS4Toolchain/bin/linux/* /opt/openorbis/PS4Toolchain/bin/
-          fi
-
-          # Create ps4vars.sh expected by scripts/ps4-env.sh
-          sudo tee /opt/openorbis/PS4Toolchain/ps4vars.sh > /dev/null << 'EOF'
-          export OO_PS4_TOOLCHAIN=/opt/openorbis/PS4Toolchain
-          export OPENORBIS=/opt/openorbis/PS4Toolchain
-          export PATH="$OPENORBIS/bin:$OPENORBIS/bin/linux:$PATH"
+          sudo tee -a /etc/pacman.conf > /dev/null <<EOF
+          [pacbrew]
+          SigLevel = Optional TrustAll
+          Server = https://pacman.mydedibox.fr/pacbrew/packages/
           EOF
-
+          sudo pacman -Syu
+          sudo pacman --noconfirm -S ps4-openorbis ps4-openorbis-portlibs
+      - name: Configure
+        run: |
+          cd $GITHUB_WORKSPACE
+          mkdir cmake-build && cd cmake-build
+          export OPENORBIS=/opt/pacbrew/ps4/openorbis
+          cmake -G "Unix Makefiles" -DPLATFORM_PS4=ON -DCMAKE_BUILD_TYPE=Release ..
       - name: Build OpenCE-PS4
         env:
           OO_PS4_TOOLCHAIN: /opt/openorbis/PS4Toolchain
@@ -56,9 +48,27 @@ jobs:
         run: |
           chmod +x scripts/*.sh
           ./scripts/build-opence.sh
-
-      - name: Upload PKG Artifact
-        uses: actions/upload-artifact@v4
+      - name: Release
+        uses: softprops/action-gh-release@v1
+        if: startsWith(github.ref, 'refs/tags/')
         with:
-          name: OpenCE-PS4-PKG
+          files: '*.pkg'
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Post PS4 PKG as a Release download (manual runs)
+        uses: softprops/action-gh-release@v2
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          tag_name: ps4-build-${{ github.run_number }}
+          name: NBA Hangtime Legends PS4 build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: '*.pkg'
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Force Save PS4 PKG to Summary Page
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: custom-halo-ps4-pkg
           path: "**/*.pkg"
