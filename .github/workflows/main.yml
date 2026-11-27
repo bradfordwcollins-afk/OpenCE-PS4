@@ -23,21 +23,28 @@ jobs:
 
       - name: Install OpenOrbis PS4 Toolchain
         run: |
-          sudo mkdir -p /opt/openorbis
+          sudo mkdir -p /opt/openorbis/PS4Toolchain
           curl -fSL "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o /tmp/openorbis.tar.gz
-          sudo tar -xzf /tmp/openorbis.tar.gz -C /opt/openorbis
+          sudo tar -xzf /tmp/openorbis.tar.gz -C /opt/openorbis/PS4Toolchain --strip-components=1
 
-      - name: Inspect Repo & Build OpenCE-PS4
+          # Create ps4vars.sh if the upstream archive doesn't bundle PacBrew's wrapper
+          if [ ! -f "/opt/openorbis/PS4Toolchain/ps4vars.sh" ]; then
+            sudo tee /opt/openorbis/PS4Toolchain/ps4vars.sh > /dev/null << 'EOF'
+          export OO_PS4_TOOLCHAIN=/opt/openorbis/PS4Toolchain
+          export OPENORBIS=/opt/openorbis/PS4Toolchain
+          export PATH="$OO_PS4_TOOLCHAIN/bin/linux:$PATH"
+          EOF
+          fi
+
+      - name: Inspect Docs & Build OpenCE-PS4
         env:
           OO_PS4_TOOLCHAIN: /opt/openorbis/PS4Toolchain
           OPENORBIS: /opt/openorbis/PS4Toolchain
         run: |
-          echo "=== Root directory ==="
-          ls -la
-          echo "=== Scripts directory ==="
-          ls -la scripts/ || true
-          echo "=== BUILDING.md ==="
-          cat BUILDING.md || true
+          echo "=== README.md ==="
+          cat README.md || true
+          echo "=== scripts/ps4-env.sh ==="
+          cat scripts/ps4-env.sh || true
 
           chmod +x scripts/*.sh 2>/dev/null || true
           chmod +x *.sh 2>/dev/null || true
