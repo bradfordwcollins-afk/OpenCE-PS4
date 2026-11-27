@@ -26,19 +26,38 @@ jobs:
           sudo mkdir -p /opt/openorbis
           curl -fSL "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o /tmp/openorbis.tar.gz
           sudo tar -xzf /tmp/openorbis.tar.gz -C /opt/openorbis
-          ls -la /opt/openorbis
 
-      - name: Build OpenCE-PS4
+      - name: Inspect Repo & Build OpenCE-PS4
         env:
           OO_PS4_TOOLCHAIN: /opt/openorbis/PS4Toolchain
           OPENORBIS: /opt/openorbis/PS4Toolchain
         run: |
-          chmod +x scripts/*.sh
-          # Match the exact build script and flags shown in BUILDING.md
-          ./scripts/build.sh
+          echo "=== Root directory ==="
+          ls -la
+          echo "=== Scripts directory ==="
+          ls -la scripts/ || true
+          echo "=== BUILDING.md ==="
+          cat BUILDING.md || true
+
+          chmod +x scripts/*.sh 2>/dev/null || true
+          chmod +x *.sh 2>/dev/null || true
+
+          if [ -f "./scripts/build-opence.sh" ]; then
+            ./scripts/build-opence.sh
+          elif [ -f "./scripts/build-pkg.sh" ]; then
+            ./scripts/build-pkg.sh
+          elif [ -f "./build.sh" ]; then
+            ./build.sh
+          elif [ -f "./Makefile" ]; then
+            make
+          else
+            BUILD_SCRIPT=$(find . -maxdepth 2 -name "build*.sh" | head -n 1)
+            echo "Running detected build script: $BUILD_SCRIPT"
+            "$BUILD_SCRIPT"
+          fi
 
       - name: Upload PKG Artifact
         uses: actions/upload-artifact@v4
         with:
           name: OpenCE-PS4-PKG
-          path: "**/OpenCE*.pkg"
+          path: "**/*.pkg"
