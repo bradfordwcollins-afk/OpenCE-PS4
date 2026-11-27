@@ -21,6 +21,7 @@ jobs:
     env:
       OPENORBIS: /opt/pacbrew/ps4/openorbis
       OPENCE_VERSION: ${{ github.event.inputs.opence_version || '00.04' }}
+      OPENCE_MAPS: ""
       PSB: /home/runner/cemups4-build
       PS4_BUILD_ROOT: /home/runner/cemups4-build
       PKG_CONFIG: /usr/bin/pkg-config
@@ -44,7 +45,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt -yq update
-          sudo apt -yq install git build-essential cmake zip \
+          sudo apt -yq install git build-essential cmake zip rsync \
             pacman-package-manager makepkg libarchive-tools autoconf libtool \
             nasm curl ninja-build glslang-tools python3-pip python3-venv \
             python3-pil wget lsb-release software-properties-common gnupg \
@@ -52,25 +53,26 @@ jobs:
 
       - name: Install Mesa Python tools (meson, mako, pyyaml, packaging)
         run: |
-          mkdir -p $PSB
+          mkdir -p $PSB/logs $PSB/src
           python3 -m venv $PSB/mesa-venv
           $PSB/mesa-venv/bin/pip install meson mako pyyaml packaging setuptools
           echo "$PSB/mesa-venv/bin" >> $GITHUB_PATH
           $PSB/mesa-venv/bin/meson --version
 
-      - name: Install clang 21 and LLVM tools (LLVM apt repo)
+      - name: Install clang 21 (eboot/Mesa) and clang 22 (OpenCE guest PGO)
         run: |
           wget -q https://apt.llvm.org/llvm.sh
           chmod +x llvm.sh
           sudo ./llvm.sh 21
-          sudo apt -yq install clang-21 lld-21 llvm-21
+          sudo ./llvm.sh 22
+          sudo apt -yq install clang-21 lld-21 llvm-21 clang-22 lld-22 llvm-22
           for t in llvm-ar llvm-ranlib llvm-nm llvm-objcopy llvm-strip ld.lld; do
             if [ -x /usr/bin/$t-21 ] && ! command -v $t >/dev/null; then
               sudo ln -s /usr/bin/$t-21 /usr/local/bin/$t
             fi
           done
           clang-21 --version
-          ninja --version
+          clang-22 --version
 
       - name: Install PS4 toolchain (OpenOrbis from PacBrew)
         run: |
@@ -82,20 +84,18 @@ jobs:
           sudo pacman -Syu
           sudo pacman --noconfirm -S ps4-openorbis ps4-openorbis-portlibs
 
-      - name: Cache PS4 sysroot, host tools, and Mesa build
+      - name: Cache PS4 sysroot and host tools
         id: sysroot_cache
         uses: actions/cache@v4
         with:
           path: |
             /home/runner/cemups4-build/sysroot
             /home/runner/cemups4-build/host-tools
-            /home/runner/cemups4-build/build
-          key: ps4-sysroot-mesa-opence-${{ runner.os }}-${{ hashFiles('toolchain/**', 'port/**', 'patches/**') }}
+          key: ps4-sysroot-opence-${{ runner.os }}-${{ hashFiles('toolchain/**', 'port/**') }}
 
       - name: Step 1 - Build sysroot and host tools
         if: steps.sysroot_cache.outputs.cache-hit != 'true'
         run: |
-          ls -la toolchain/
           bash toolchain/build-libcxx.sh
           bash toolchain/build-runtime.sh
           for s in toolchain/build-*.sh; do
@@ -114,14 +114,12 @@ jobs:
           mkdir -p $PSB/src $PSB/libdrm-install
           rm -rf $PSB/src/libdrm $PSB/build/libdrm-stage
           git clone --branch libdrm-2.4.125 --depth 1 https://gitlab.freedesktop.org/mesa/drm.git $PSB/src/libdrm
-          ls -la $PSB/src/libdrm/xf86drm.h
           meson setup $PSB/build/libdrm-stage $PSB/src/libdrm \
             --prefix=$PSB/libdrm-install \
             -Dudev=false -Dvalgrind=disabled -Dcairo-tests=disabled -Dman-pages=disabled
           ninja -C $PSB/build/libdrm-stage install
-          find $PSB/libdrm-install -name "libdrm*.pc"
 
-      - name: Step 2b - Mesa 26.0.8 RADV + EGL/Zink (checkout, patch, build)
+      - name: Step 2b - Mesa 26.0.8 RADV + EGL/Zink and OpenCE source setup
         run: |
           rm -rf $PSB/src/mesa
           git clone --branch mesa-26.0.8 --depth 1 https://gitlab.freedesktop.org/mesa/mesa.git $PSB/src/mesa
@@ -131,41 +129,29 @@ jobs:
               git -C $PSB/src/mesa apply "$p"
             fi
           done
+          # Inspect the tail of build-mesa.sh in case it clones/patches OpenCE at the end
+          tail -n 30 scripts/build-mesa.sh || true
           bash scripts/build-mesa.sh setup
-          ls -la $PSB/build/mesa/src/amd/vulkan/libvulkan_radeon.a
 
-      - name: Step 2c - Build and package OpenCE-PS4
+      - name: Step 2c - Prepare OpenCE source & build PKG
         run: |
-          echo "=== Searching for opence-base ==="
-          grep -rn "opence-base" . "$PSB/src" 2>/dev/null || true
-
-          git branch -f opence-base HEAD 2>/dev/null || true
-          git tag -f opence-base HEAD 2>/dev/null || true
-
-          for d in "$PSB"/src/*; do
-            if [ -d "$d/.git" ]; then
-              echo "Creating opence-base in $d"
-              git -C "$d" branch -f opence-base HEAD 2>/dev/null || true
-              git -C "$d" tag -f opence-base HEAD 2>/dev/null || true
-            fi
-          done
-
+          mkdir -p "$PSB/logs"
+          if [ ! -d "$PSB/src/OpenCE" ]; then
+            echo "=== Checking scripts for OpenCE repo URL ==="
+            grep -rn "OpenCE" scripts/ toolchain/ patches/ 2>/dev/null || true
+          fi
           bash scripts/build-opence.sh
-          
-      - name: Collect .pkg into workspace root
-        run: |
-          find . "$PSB" -maxdepth 4 -name "*.pkg" -exec cp -v {} "$GITHUB_WORKSPACE/" \;
-          ls -la "$GITHUB_WORKSPACE"/*.pkg
+          ls -la out/OpenCE-*.pkg
 
       - name: Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: '*.pkg'
+          files: 'out/*.pkg'
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Save PS4 PKG to the run summary
         uses: actions/upload-artifact@v4
         with:
           name: opence-ps4-pkg
-          path: "*.pkg"
+          path: "out/OpenCE-*.pkg"
