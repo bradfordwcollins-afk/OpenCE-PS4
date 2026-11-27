@@ -32,6 +32,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 0
 
       - name: Make repo scripts executable
         run: find toolchain scripts -type f -exec chmod +x {} +
@@ -81,14 +82,15 @@ jobs:
           sudo pacman -Syu
           sudo pacman --noconfirm -S ps4-openorbis ps4-openorbis-portlibs
 
-      - name: Cache PS4 sysroot and host tools
+      - name: Cache PS4 sysroot, host tools, and Mesa build
         id: sysroot_cache
         uses: actions/cache@v4
         with:
           path: |
             /home/runner/cemups4-build/sysroot
             /home/runner/cemups4-build/host-tools
-          key: ps4-sysroot-opence-${{ runner.os }}-${{ hashFiles('toolchain/**', 'port/**') }}
+            /home/runner/cemups4-build/build
+          key: ps4-sysroot-mesa-opence-${{ runner.os }}-${{ hashFiles('toolchain/**', 'port/**', 'patches/**') }}
 
       - name: Step 1 - Build sysroot and host tools
         if: steps.sysroot_cache.outputs.cache-hit != 'true'
@@ -136,6 +138,10 @@ jobs:
         run: |
           echo "=== docs/ and scripts/ ==="
           ls -la docs/ scripts/ || true
+          if ! git rev-parse --verify opence-base >/dev/null 2>&1; then
+            git branch opence-base HEAD
+            git tag -f opence-base HEAD
+          fi
           bash scripts/build-opence.sh
 
       - name: Collect .pkg into workspace root
