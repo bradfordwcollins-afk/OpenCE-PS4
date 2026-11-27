@@ -21,8 +21,8 @@ jobs:
     env:
       OPENORBIS: /opt/pacbrew/ps4/openorbis
       OPENCE_VERSION: ${{ github.event.inputs.opence_version || '00.04' }}
-      PSB: /home/runner/dolphinps4-build
-      PS4_BUILD_ROOT: /home/runner/dolphinps4-build
+      PSB: /home/runner/cemups4-build
+      PS4_BUILD_ROOT: /home/runner/cemups4-build
 
     steps:
       - name: Check out OpenCE-PS4
@@ -78,18 +78,31 @@ jobs:
           sudo pacman -Syu
           sudo pacman --noconfirm -S ps4-openorbis ps4-openorbis-portlibs
 
-      - name: Cache PS4 sysroot (libc++ 21 and runtime)
+      - name: Cache PS4 sysroot and host tools
         id: sysroot_cache
         uses: actions/cache@v4
         with:
-          path: /home/runner/dolphinps4-build/sysroot
-          key: ps4-sysroot-${{ runner.os }}-${{ hashFiles('toolchain/**', 'port/**') }}
+          path: |
+            /home/runner/cemups4-build/sysroot
+            /home/runner/cemups4-build/host-tools
+          key: ps4-sysroot-opence-${{ runner.os }}-${{ hashFiles('toolchain/**', 'port/**') }}
 
-      - name: Step 1 - Build sysroot (libc++ and runtime)
+      - name: Step 1 - Build sysroot and host tools
         if: steps.sysroot_cache.outputs.cache-hit != 'true'
         run: |
+          ls -la toolchain/
           bash toolchain/build-libcxx.sh
           bash toolchain/build-runtime.sh
+          for s in toolchain/build-*.sh; do
+            if [ "$s" != "toolchain/build-libcxx.sh" ] && [ "$s" != "toolchain/build-runtime.sh" ]; then
+              echo "Running extra toolchain script: $s"
+              bash "$s"
+            fi
+          done
+          if [ ! -f "$PSB/host-tools/bin/glslangValidator" ]; then
+            mkdir -p "$PSB/host-tools/bin"
+            ln -sf "$(which glslangValidator)" "$PSB/host-tools/bin/glslangValidator"
+          fi
 
       - name: Step 2a - libdrm 2.4.125 headers
         run: |
