@@ -136,14 +136,16 @@ jobs:
 
       - name: Step 2c - Build and package OpenCE-PS4
         run: |
-          echo "=== docs/ and scripts/ ==="
-          ls -la docs/ scripts/ || true
-          if ! git rev-parse --verify opence-base >/dev/null 2>&1; then
-            git branch opence-base HEAD
-            git tag -f opence-base HEAD
-          fi
-          bash scripts/build-opence.sh
+          echo "=== Searching for opence-base in scripts ==="
+          grep -rn "opence-base" scripts/ toolchain/ 2>/dev/null || true
+          echo "=== Existing git refs ==="
+          git show-ref || true
 
+          git branch -f opence-base HEAD
+          git tag -f opence-base HEAD
+
+          bash scripts/build-opence.sh
+          
       - name: Collect .pkg into workspace root
         run: |
           find . "$PSB" -maxdepth 4 -name "*.pkg" -exec cp -v {} "$GITHUB_WORKSPACE/" \;
