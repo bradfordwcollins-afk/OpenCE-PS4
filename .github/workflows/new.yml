@@ -136,13 +136,19 @@ jobs:
 
       - name: Step 2c - Build and package OpenCE-PS4
         run: |
-          echo "=== Searching for opence-base in scripts ==="
-          grep -rn "opence-base" scripts/ toolchain/ 2>/dev/null || true
-          echo "=== Existing git refs ==="
-          git show-ref || true
+          echo "=== Searching for opence-base ==="
+          grep -rn "opence-base" . "$PSB/src" 2>/dev/null || true
 
-          git branch -f opence-base HEAD
-          git tag -f opence-base HEAD
+          git branch -f opence-base HEAD 2>/dev/null || true
+          git tag -f opence-base HEAD 2>/dev/null || true
+
+          for d in "$PSB"/src/*; do
+            if [ -d "$d/.git" ]; then
+              echo "Creating opence-base in $d"
+              git -C "$d" branch -f opence-base HEAD 2>/dev/null || true
+              git -C "$d" tag -f opence-base HEAD 2>/dev/null || true
+            fi
+          done
 
           bash scripts/build-opence.sh
           
