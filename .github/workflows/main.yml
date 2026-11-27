@@ -19,21 +19,22 @@ jobs:
           sudo apt-get install -y \
             build-essential clang lld llvm cmake ninja-build \
             meson python3 python3-pip python3-mako python3-yaml \
-            glslang-tools pkg-config wget unzip git
+            glslang-tools pkg-config curl tar unzip git
 
-      - name: Install PacBrew OpenOrbis PS4 Toolchain
+      - name: Install OpenOrbis PS4 Toolchain
         run: |
-          sudo mkdir -p /opt/pacbrew/ps4/openorbis
-          # Check the latest PacBrew OpenOrbis Linux release URL if needed
-          wget -q https://github.com/PacBrew/OpenOrbis-PS4-Toolchain/releases/latest/download/OpenOrbis-PS4-Toolchain-Linux.tar.gz -O /tmp/openorbis.tar.gz
-          sudo tar -xzf /tmp/openorbis.tar.gz -C /opt/pacbrew/ps4/openorbis --strip-components=1
+          sudo mkdir -p /opt/openorbis
+          curl -fSL "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o /tmp/openorbis.tar.gz
+          sudo tar -xzf /tmp/openorbis.tar.gz -C /opt/openorbis
+          ls -la /opt/openorbis
 
       - name: Build OpenCE-PS4
         env:
-          OPENORBIS: /opt/pacbrew/ps4/openorbis
+          OO_PS4_TOOLCHAIN: /opt/openorbis/PS4Toolchain
+          OPENORBIS: /opt/openorbis/PS4Toolchain
         run: |
           chmod +x scripts/*.sh
-          # Replace the commands below with the exact sequence in BUILDING.md
+          # Match the exact build script and flags shown in BUILDING.md
           ./scripts/build.sh
 
       - name: Upload PKG Artifact
