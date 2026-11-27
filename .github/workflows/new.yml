@@ -23,6 +23,9 @@ jobs:
       OPENCE_VERSION: ${{ github.event.inputs.opence_version || '00.04' }}
       PSB: /home/runner/cemups4-build
       PS4_BUILD_ROOT: /home/runner/cemups4-build
+      PKG_CONFIG: /usr/bin/pkg-config
+      PKG_CONFIG_LIBDIR: /home/runner/cemups4-build/libdrm-install/lib/x86_64-linux-gnu/pkgconfig:/home/runner/cemups4-build/libdrm-install/lib/pkgconfig:/home/runner/cemups4-build/libdrm-install/share/pkgconfig
+      PKG_CONFIG_PATH: /home/runner/cemups4-build/libdrm-install/lib/x86_64-linux-gnu/pkgconfig:/home/runner/cemups4-build/libdrm-install/lib/pkgconfig:/home/runner/cemups4-build/libdrm-install/share/pkgconfig
 
     steps:
       - name: Check out OpenCE-PS4
@@ -44,7 +47,7 @@ jobs:
             pacman-package-manager makepkg libarchive-tools autoconf libtool \
             nasm curl ninja-build glslang-tools python3-pip python3-venv \
             python3-pil wget lsb-release software-properties-common gnupg \
-            bison flex pkg-config
+            bison flex pkg-config libdrm-dev
 
       - name: Install Mesa Python tools (meson, mako, pyyaml, packaging)
         run: |
@@ -104,12 +107,17 @@ jobs:
             ln -sf "$(which glslangValidator)" "$PSB/host-tools/bin/glslangValidator"
           fi
 
-      - name: Step 2a - libdrm 2.4.125 headers
+      - name: Step 2a - libdrm 2.4.125 headers and pkg-config files
         run: |
-          mkdir -p $PSB/src
-          rm -rf $PSB/src/libdrm
+          mkdir -p $PSB/src $PSB/libdrm-install
+          rm -rf $PSB/src/libdrm $PSB/build/libdrm-stage
           git clone --branch libdrm-2.4.125 --depth 1 https://gitlab.freedesktop.org/mesa/drm.git $PSB/src/libdrm
           ls -la $PSB/src/libdrm/xf86drm.h
+          meson setup $PSB/build/libdrm-stage $PSB/src/libdrm \
+            --prefix=$PSB/libdrm-install \
+            -Dudev=false -Dvalgrind=disabled -Dcairo-tests=disabled -Dman-pages=disabled
+          ninja -C $PSB/build/libdrm-stage install
+          find $PSB/libdrm-install -name "libdrm*.pc"
 
       - name: Step 2b - Mesa 26.0.8 RADV + EGL/Zink (checkout, patch, build)
         run: |
