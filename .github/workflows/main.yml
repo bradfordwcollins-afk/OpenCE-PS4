@@ -1,0 +1,43 @@
+name: Build OpenCE-PS4 PKG
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential clang lld llvm cmake ninja-build \
+            meson python3 python3-pip python3-mako python3-yaml \
+            glslang-tools pkg-config wget unzip git
+
+      - name: Install PacBrew OpenOrbis PS4 Toolchain
+        run: |
+          sudo mkdir -p /opt/pacbrew/ps4/openorbis
+          # Check the latest PacBrew OpenOrbis Linux release URL if needed
+          wget -q https://github.com/PacBrew/OpenOrbis-PS4-Toolchain/releases/latest/download/OpenOrbis-PS4-Toolchain-Linux.tar.gz -O /tmp/openorbis.tar.gz
+          sudo tar -xzf /tmp/openorbis.tar.gz -C /opt/pacbrew/ps4/openorbis --strip-components=1
+
+      - name: Build OpenCE-PS4
+        env:
+          OPENORBIS: /opt/pacbrew/ps4/openorbis
+        run: |
+          chmod +x scripts/*.sh
+          # Replace the commands below with the exact sequence in BUILDING.md
+          ./scripts/build.sh
+
+      - name: Upload PKG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenCE-PS4-PKG
+          path: "**/OpenCE*.pkg"
