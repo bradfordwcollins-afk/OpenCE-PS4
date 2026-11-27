@@ -1,4 +1,4 @@
-name: Build OpenCE-PS4 PKG NEW
+name: Build OpenCE-PS4 PKG
 
 on:
   workflow_dispatch:
