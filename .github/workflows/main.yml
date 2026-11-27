@@ -2,6 +2,11 @@ name: Build OpenCE-PS4 PKG
 
 on:
   workflow_dispatch:
+    inputs:
+      opence_version:
+        description: 'OpenCE package version (XX.YY)'
+        required: true
+        default: '00.04'
 
 jobs:
   build:
@@ -27,41 +32,30 @@ jobs:
           curl -fSL "https://github.com/OpenOrbis/OpenOrbis-PS4-Toolchain/releases/download/v0.5.4/toolchain-llvm-18.tar.gz" -o /tmp/openorbis.tar.gz
           sudo tar -xzf /tmp/openorbis.tar.gz -C /opt/openorbis/PS4Toolchain --strip-components=1
 
-          # Create ps4vars.sh if the upstream archive doesn't bundle PacBrew's wrapper
-          if [ ! -f "/opt/openorbis/PS4Toolchain/ps4vars.sh" ]; then
-            sudo tee /opt/openorbis/PS4Toolchain/ps4vars.sh > /dev/null << 'EOF'
-          export OO_PS4_TOOLCHAIN=/opt/openorbis/PS4Toolchain
-          export OPENORBIS=/opt/openorbis/PS4Toolchain
-          export PATH="$OO_PS4_TOOLCHAIN/bin/linux:$PATH"
-          EOF
+          # Symlink system LLVM tools and Linux toolchain binaries into bin/ so ps4-env.sh finds $OPENORBIS/bin/ld.lld
+          sudo mkdir -p /opt/openorbis/PS4Toolchain/bin
+          sudo ln -sf "$(which ld.lld)" /opt/openorbis/PS4Toolchain/bin/ld.lld
+          sudo ln -sf "$(which clang)" /opt/openorbis/PS4Toolchain/bin/clang
+          sudo ln -sf "$(which clang++)" /opt/openorbis/PS4Toolchain/bin/clang++
+          if [ -d "/opt/openorbis/PS4Toolchain/bin/linux" ]; then
+            sudo ln -sf /opt/openorbis/PS4Toolchain/bin/linux/* /opt/openorbis/PS4Toolchain/bin/
           fi
 
-      - name: Inspect Docs & Build OpenCE-PS4
+          # Create ps4vars.sh expected by scripts/ps4-env.sh
+          sudo tee /opt/openorbis/PS4Toolchain/ps4vars.sh > /dev/null << 'EOF'
+          export OO_PS4_TOOLCHAIN=/opt/openorbis/PS4Toolchain
+          export OPENORBIS=/opt/openorbis/PS4Toolchain
+          export PATH="$OPENORBIS/bin:$OPENORBIS/bin/linux:$PATH"
+          EOF
+
+      - name: Build OpenCE-PS4
         env:
           OO_PS4_TOOLCHAIN: /opt/openorbis/PS4Toolchain
           OPENORBIS: /opt/openorbis/PS4Toolchain
+          OPENCE_VERSION: ${{ github.event.inputs.opence_version || '00.04' }}
         run: |
-          echo "=== README.md ==="
-          cat README.md || true
-          echo "=== scripts/ps4-env.sh ==="
-          cat scripts/ps4-env.sh || true
-
-          chmod +x scripts/*.sh 2>/dev/null || true
-          chmod +x *.sh 2>/dev/null || true
-
-          if [ -f "./scripts/build-opence.sh" ]; then
-            ./scripts/build-opence.sh
-          elif [ -f "./scripts/build-pkg.sh" ]; then
-            ./scripts/build-pkg.sh
-          elif [ -f "./build.sh" ]; then
-            ./build.sh
-          elif [ -f "./Makefile" ]; then
-            make
-          else
-            BUILD_SCRIPT=$(find . -maxdepth 2 -name "build*.sh" | head -n 1)
-            echo "Running detected build script: $BUILD_SCRIPT"
-            "$BUILD_SCRIPT"
-          fi
+          chmod +x scripts/*.sh
+          ./scripts/build-opence.sh
 
       - name: Upload PKG Artifact
         uses: actions/upload-artifact@v4
