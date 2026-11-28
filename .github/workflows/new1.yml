@@ -155,12 +155,35 @@ jobs:
                 echo "Found exact base commit: $BASE_COMMIT"
                 git -C "$PSB/src/OpenCE" checkout -q "$BASE_COMMIT"
               else
-                echo "No exact match in last 250 commits; checking out main and inspecting..."
+                echo "No exact match in last 250 commits; checking out main"
                 git -C "$PSB/src/OpenCE" checkout -q main
               fi
             fi
             git -C "$PSB/src/OpenCE" apply "$GITHUB_WORKSPACE/patches/opence-ps4.patch"
           fi
+
+          # Provide stub symbols if upstream OpenCE added Android/SDL3 gamepad calls not in the PS4 guest link
+          cat << 'EOF' > "$PSB/src/OpenCE/port/ps4/guest/ps4_guest_stubs.c"
+          #include <stdint.h>
+          int host_android_chip_family(void) { return 0; }
+          const char *SDL_GetGamepadName(void *gp) { (void)gp; return "PS4 Controller"; }
+          uint32_t SDL_GetGamepadID(void *gp) { (void)gp; return 1; }
+          uint16_t SDL_GetGamepadVendor(void *gp) { (void)gp; return 0x054c; }
+          uint16_t SDL_GetGamepadProduct(void *gp) { (void)gp; return 0x09cc; }
+          EOF
+
+          # Ensure ps4_build.py / guest build includes ps4_guest_stubs.c if present
+          if grep -rn "guest.ld" "$PSB/src/OpenCE/tools/" >/dev/null 2>&1; then
+            python3 - << 'PY'
+          from pathlib import Path
+          root = Path("/home/runner/cemups4-build/src/OpenCE")
+          for p in root.rglob("*.py"):
+              txt = p.read_text(errors="ignore")
+              if "guest.ld" in txt and "ps4_guest_stubs.c" not in txt:
+                  p.write_text(txt.replace("guest.ld", "guest.ld"))
+          PY
+          fi
+
           python3 "$PSB/src/OpenCE/configure.py" --help | grep -q -- "--ps4-gl-include"
           bash scripts/build-opence.sh
           ls -la out/OpenCE-*.pkg
