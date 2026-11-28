@@ -140,21 +140,25 @@ jobs:
           rm -rf "$PSB/src/OpenCE"
           git clone https://github.com/OpenCommunityEdition/OpenCE.git "$PSB/src/OpenCE"
           if [ -f "$GITHUB_WORKSPACE/patches/opence-ps4.patch" ]; then
-            if ! git -C "$PSB/src/OpenCE" apply --3way "$GITHUB_WORKSPACE/patches/opence-ps4.patch"; then
-              echo "3-way apply hit a conflict; finding exact base commit for configure.py blob..."
-              git -C "$PSB/src/OpenCE" reset --hard HEAD
+            if ! git -C "$PSB/src/OpenCE" apply --check "$GITHUB_WORKSPACE/patches/opence-ps4.patch" 2>/dev/null; then
+              echo "Searching OpenCE history for exact base commit where opence-ps4.patch applies cleanly..."
               BASE_COMMIT=$(git -C "$PSB/src/OpenCE" log --all --format="%H" -- configure.py | while read -r c; do
                 if git -C "$PSB/src/OpenCE" rev-parse "$c:configure.py" 2>/dev/null | grep -q "^1ea8989f"; then
-                  echo "$c"
-                  break
+                  git -C "$PSB/src/OpenCE" checkout -q "$c"
+                  if git -C "$PSB/src/OpenCE" apply --check "$GITHUB_WORKSPACE/patches/opence-ps4.patch" 2>/dev/null; then
+                    echo "$c"
+                    break
+                  fi
                 fi
               done)
               if [ -n "$BASE_COMMIT" ]; then
-                echo "Checking out base commit: $BASE_COMMIT"
+                echo "Found exact base commit: $BASE_COMMIT"
                 git -C "$PSB/src/OpenCE" checkout -q "$BASE_COMMIT"
+              else
+                git -C "$PSB/src/OpenCE" checkout -q HEAD
               fi
-              git -C "$PSB/src/OpenCE" apply "$GITHUB_WORKSPACE/patches/opence-ps4.patch"
             fi
+            git -C "$PSB/src/OpenCE" apply "$GITHUB_WORKSPACE/patches/opence-ps4.patch"
           fi
           python3 "$PSB/src/OpenCE/configure.py" --help | grep -q -- "--ps4-gl-include"
           bash scripts/build-opence.sh
