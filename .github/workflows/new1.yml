@@ -137,24 +137,15 @@ jobs:
           GIT_TERMINAL_PROMPT: "0"
         run: |
           mkdir -p "$PSB/logs" "$PSB/src"
-          echo "=== README.md ==="
-          cat README.md || true
-
-          if [ ! -d "$PSB/src/OpenCE/.git" ]; then
-            UPSTREAM_URL=$(grep -Eo 'https://github\.com/[^"'\'' )]+/OpenCE(\.git)?' README.md scripts/ toolchain/ 2>/dev/null | head -n 1 || true)
-            if [ -z "$UPSTREAM_URL" ]; then
-              UPSTREAM_URL="https://github.com/iHaiDeeZ/OpenCE.git"
-            fi
-            echo "Cloning OpenCE from: $UPSTREAM_URL"
-            git clone --depth 1 "$UPSTREAM_URL" "$PSB/src/OpenCE"
-            if [ -f "$GITHUB_WORKSPACE/patches/opence-ps4.patch" ]; then
-              git -C "$PSB/src/OpenCE" apply "$GITHUB_WORKSPACE/patches/opence-ps4.patch"
-            fi
+          rm -rf "$PSB/src/OpenCE"
+          git clone https://github.com/OpenCommunityEdition/OpenCE.git "$PSB/src/OpenCE"
+          if [ -f "$GITHUB_WORKSPACE/patches/opence-ps4.patch" ]; then
+            git -C "$PSB/src/OpenCE" apply "$GITHUB_WORKSPACE/patches/opence-ps4.patch"
           fi
           python3 "$PSB/src/OpenCE/configure.py" --help | grep -q -- "--ps4-gl-include"
           bash scripts/build-opence.sh
           ls -la out/OpenCE-*.pkg
-
+          
       - name: Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
