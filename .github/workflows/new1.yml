@@ -141,8 +141,8 @@ jobs:
           git clone https://github.com/OpenCommunityEdition/OpenCE.git "$PSB/src/OpenCE"
           if [ -f "$GITHUB_WORKSPACE/patches/opence-ps4.patch" ]; then
             if ! git -C "$PSB/src/OpenCE" apply --check "$GITHUB_WORKSPACE/patches/opence-ps4.patch" 2>/dev/null; then
-              echo "Searching OpenCE history for exact base commit where opence-ps4.patch applies cleanly..."
-              BASE_COMMIT=$(git -C "$PSB/src/OpenCE" log --all --format="%H" -- configure.py | while read -r c; do
+              echo "Searching recent OpenCE commits for exact base commit..."
+              BASE_COMMIT=$(git -C "$PSB/src/OpenCE" log -n 250 --format="%H" | while read -r c; do
                 if git -C "$PSB/src/OpenCE" rev-parse "$c:configure.py" 2>/dev/null | grep -q "^1ea8989f"; then
                   git -C "$PSB/src/OpenCE" checkout -q "$c"
                   if git -C "$PSB/src/OpenCE" apply --check "$GITHUB_WORKSPACE/patches/opence-ps4.patch" 2>/dev/null; then
@@ -155,7 +155,8 @@ jobs:
                 echo "Found exact base commit: $BASE_COMMIT"
                 git -C "$PSB/src/OpenCE" checkout -q "$BASE_COMMIT"
               else
-                git -C "$PSB/src/OpenCE" checkout -q HEAD
+                echo "No exact match in last 250 commits; checking out main and inspecting..."
+                git -C "$PSB/src/OpenCE" checkout -q main
               fi
             fi
             git -C "$PSB/src/OpenCE" apply "$GITHUB_WORKSPACE/patches/opence-ps4.patch"
