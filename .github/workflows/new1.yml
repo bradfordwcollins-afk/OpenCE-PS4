@@ -133,13 +133,20 @@ jobs:
           bash scripts/build-mesa.sh
 
       - name: Step 2c - Prepare OpenCE source and build PKG
+        env:
+          GIT_TERMINAL_PROMPT: "0"
         run: |
           mkdir -p "$PSB/logs" "$PSB/src"
-          if [ ! -d "$PSB/src/OpenCE/.git" ]; then
-            echo "=== Checking README / scripts for OpenCE source info ==="
-            grep -rn -C 3 "opence-ps4.patch\|OpenCE" README.md scripts/ toolchain/ 2>/dev/null || true
+          echo "=== README.md ==="
+          cat README.md || true
 
-            git clone --depth 1 https://github.com/OpenCE/OpenCE.git "$PSB/src/OpenCE"
+          if [ ! -d "$PSB/src/OpenCE/.git" ]; then
+            UPSTREAM_URL=$(grep -Eo 'https://github\.com/[^"'\'' )]+/OpenCE(\.git)?' README.md scripts/ toolchain/ 2>/dev/null | head -n 1 || true)
+            if [ -z "$UPSTREAM_URL" ]; then
+              UPSTREAM_URL="https://github.com/iHaiDeeZ/OpenCE.git"
+            fi
+            echo "Cloning OpenCE from: $UPSTREAM_URL"
+            git clone --depth 1 "$UPSTREAM_URL" "$PSB/src/OpenCE"
             if [ -f "$GITHUB_WORKSPACE/patches/opence-ps4.patch" ]; then
               git -C "$PSB/src/OpenCE" apply "$GITHUB_WORKSPACE/patches/opence-ps4.patch"
             fi
